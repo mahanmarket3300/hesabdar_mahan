@@ -1,5 +1,5 @@
 
-name: Check Mahan Project
+name: Build Hesabdar Mahan APK
 
 on:
   workflow_dispatch:
@@ -11,36 +11,44 @@ permissions:
   contents: read
 
 jobs:
-  inspect:
+  build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Inspect project ZIP
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Install Android SDK
         run: |
-          echo "Repository files:"
-          ls -lah
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
-          ZIP=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
-
-          if [ -z "$ZIP" ]; then
-            echo "ERROR: No ZIP file found"
-            exit 1
-          fi
-
-          echo "ZIP found: $ZIP"
+      - name: Extract project
+        run: |
           mkdir extracted
+          ZIP=$(find . -maxdepth 2 -type f -iname "*.zip" | head -n 1)
           unzip -q "$ZIP" -d extracted
 
-          echo "Extracted project files:"
-          find extracted -maxdepth 5 -type f | head -200
+      - name: Build APK
+        run: |
+          PROJECT=$(find extracted -name settings.gradle -o -name settings.gradle.kts | head -n 1 | xargs dirname)
+          cd "$PROJECT"
+          gradle --no-daemon assembleDebug
 
-          echo "Gradle files:"
-          find extracted -type f \( \
-            -name "settings.gradle" -o \
-            -name "settings.gradle.kts" -o \
-            -name "build.gradle" -o \
-            -name "build.gradle.kts" \
-          \)
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hesabdar-mahan-apk
+          path: extracted/**/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
